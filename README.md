@@ -4,7 +4,15 @@
 
 Crab is an open-source, privacy-first alternative to [Wispr Flow](https://wisprflow.ai), built on Telegram's [TinyASR](https://github.com/dkaraush/tinyasr). No account, no API key, no subscription, no telemetry, no network calls. The speech model is 35 MB, runs on your CPU, and works offline on a plane.
 
-**Download:** grab the latest `Crab-*.zip` from [Releases](../../releases/latest) (Apple Silicon, macOS 14+). Unzip it, move `Crab.app` to Applications, and run this once so Gatekeeper lets the ad-hoc-signed build open:
+**Install with Homebrew (recommended, Apple Silicon, macOS 14+):**
+
+```bash
+brew install --cask davhsi/tap/crab
+```
+
+Homebrew drops `Crab.app` into Applications and clears the download-quarantine flag for you, so the ad-hoc-signed build opens without a Gatekeeper dialog. Update later with `brew upgrade --cask crab`.
+
+**Or download the zip:** grab the latest `Crab-*.zip` from [Releases](../../releases/latest), unzip it, move `Crab.app` to Applications, and clear the quarantine flag once:
 
 ```bash
 xattr -dr com.apple.quarantine /Applications/Crab.app
