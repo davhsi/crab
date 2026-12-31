@@ -43,3 +43,10 @@ $outDir = Join-Path $RepoRoot "windows\native\$Rid"
 New-Item -ItemType Directory -Force $outDir | Out-Null
 Copy-Item -Force $built (Join-Path $outDir "tinyasr.dll")
 Write-Host "[ok] tinyasr.dll -> $outDir"
+
+# Also place a copy at vendor\tinyasr\target\release\tinyasr.dll, the development fallback the .NET
+# resolver searches when the CLI or app is run without the native folder next to it.
+$devDir = Join-Path $Tiny "target\release"
+New-Item -ItemType Directory -Force $devDir | Out-Null
+Copy-Item -Force $built (Join-Path $devDir "tinyasr.dll")
+Write-Host "[ok] tinyasr.dll -> $devDir (dev fallback)"

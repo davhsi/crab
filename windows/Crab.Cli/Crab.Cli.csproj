@@ -16,4 +16,9 @@
     <ProjectReference Include="..\Crab.Core\Crab.Core.csproj" />
   </ItemGroup>
 
+  <!-- Copy the Windows TinyASR DLL beside the CLI when it has been built, so `dotnet run` works out of the box. -->
+  <ItemGroup Condition="Exists('..\native\win-x64\tinyasr.dll')">
+    <None Include="..\native\win-x64\tinyasr.dll" Link="tinyasr.dll" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
 </Project>
