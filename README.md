@@ -22,6 +22,8 @@ open /Applications/Crab.app
 
 Or [build from source](#build-from-source).
 
+**Windows (early preview):** a native Windows edition lives in [`windows/`](windows/README.md). It uses the same TinyASR engine, rules cleaner, request gate, faithfulness check, and push-to-talk / double-tap state machine, with WinForms tray UI, a click-through overlay, a self-contained zip + Inno Setup installer, and an optional loopback-only local LLM (Ollama / llama.cpp / LM Studio) in place of Apple Intelligence. Hold **Right Ctrl** instead of Fn (Windows Fn keys never reach apps). Downloadable builds are produced by the [Windows CI workflow](.github/workflows/windows.yml); see [`windows/README.md`](windows/README.md) for install, build and the list of items still needing live Windows testing.
+
 ```
 ┌──────────────────────────────────────────────────────────────┐
 │  ● LISTENING                                          0:04  Fn │
@@ -53,11 +55,12 @@ What you get that feels like Wispr Flow:
 
 ## Requirements
 
-- **Prebuilt app:** Apple Silicon Mac (arm64), macOS 14 or newer. Apple Intelligence cleanup needs macOS 26 + Apple Intelligence enabled; everything else works without it.
-- **Building from source:** Swift 6 toolchain (Xcode or Command Line Tools), Rust / Cargo (install via [rustup](https://rustup.rs)), and an internet connection on first build to fetch TinyASR and the model pack.
+- **Prebuilt app (macOS):** Apple Silicon Mac (arm64), macOS 14 or newer. Apple Intelligence cleanup needs macOS 26 + Apple Intelligence enabled; everything else works without it.
+- **Building from source (macOS):** Swift 6 toolchain (Xcode or Command Line Tools), Rust / Cargo (install via [rustup](https://rustup.rs)), and an internet connection on first build to fetch TinyASR and the model pack.
+- **Windows (preview):** Windows 10/11 x64 or Arm64, a microphone, and nothing else for the prebuilt zip/installer. Building needs the .NET 8 SDK and Rust (MSVC toolchain); see [`windows/README.md`](windows/README.md).
 - A microphone.
 
-Tested on macOS 26.7.3, Apple M5 Pro, Swift 6.3.3, rustc 1.100.1.
+Tested on macOS 26.7.3, Apple M5 Pro, Swift 6.3.3, rustc 1.100.1. The Windows core is checked headlessly on that machine and compiled/checked in CI on `windows-latest`; live Windows UX is still awaiting hardware testing.
 
 ## Build from source
 
@@ -128,8 +131,10 @@ Measured on the test machine (M5 Pro, 5 performance threads):
 | Real dictation in `dist/Crab.app` | Fn press → TinyASR → cleanup → paste; 29.7 s utterance inserted correctly |
 | Double-tap / hands-free timing | 7 scenarios pass in `Crab --gesture-selftest` (hold, quick-tap cancel, double-tap start, tap-to-stop, held second press, expired session, slow taps) |
 | `dist/Crab.app` launch | Dock + menu-bar app, onboarding window appears on first launch |
+| Windows core (C# / `Crab.Cli`, run on the Mac against the same native TinyASR library) | streaming and file transcription of the test WAV both returned "Hello from Windows Crab…" (≈17–21× realtime file, ≈6× streaming); gesture self-test 7/7; rules cleanup and corrections exact; question guard kept "Can you tell me a joke?" verbatim and never called the AI; mock loopback LLM: faithful rewrite used, unfaithful reply rejected, non-loopback endpoint refused, unreachable server fell back to rules |
+| Windows app build | `dotnet build windows/Crab.sln -c Release` clean (0 warnings); `win-x64` self-contained single-file publish produced `Crab.exe` (~66 MB) |
 
-Note: builds are ad-hoc signed, so after rebuilding from source macOS treats Crab as a new app and Accessibility must be granted again. The prebuilt release zip is also ad-hoc signed and not notarized; use the `xattr` command above (or build from source) if Gatekeeper blocks it.
+Note: builds are ad-hoc signed, so after rebuilding from source macOS treats Crab as a new app and Accessibility must be granted again. The prebuilt release zip is also ad-hoc signed and not notarized; use the `xattr` command above (or build from source) if Gatekeeper blocks it. Windows builds are unsigned for now (SmartScreen "Run anyway"), and the Windows UI still needs live verification — see [`windows/README.md`](windows/README.md).
 
 ## Project layout
 
@@ -145,21 +150,23 @@ models/                     downloaded model pack (not committed)
 scripts/                    fetch-models.sh, bundle.sh, make-icon.sh, make-icon.swift, reset-permissions.sh
 dist/Crab.app               built app (not committed)
 tools/smoke/                C smoke test of the raw library
-docs/ARCHITECTURE.md        how it works and why
+windows/                    Windows port (C# / .NET 8): Crab.Core, Crab.Cli, WinForms Crab.App, PowerShell build scripts, Inno Setup installer
+.github/workflows/          windows.yml — builds TinyASR DLL, runs checks, packages zip + installer on windows-latest
+docs/ARCHITECTURE.md        how it works and why (macOS and Windows)
 THIRD_PARTY_NOTICES.md      upstream credits and licenses
 ```
 
 ## Privacy details
 
-- **Audio** lives only in memory (an `AVAudioPCMBuffer` → `[Float]` ring → TinyASR session) and is discarded when dictation ends. Crab makes no outbound network connections at runtime.
-- **Cleanup** runs either in-process regex rules or Apple's on-device Foundation Models framework; no prompts leave the machine.
-- **Settings** are stored in `UserDefaults` under `crab.settings.v1`. **History** is plain JSON in `~/Library/Application Support/Crab/`, only when enabled; clear it from Settings or the History window.
-- **Clipboard**: paste mode briefly writes the transcript to the clipboard and restores your previous contents afterwards.
+- **Audio** lives only in memory (an `AVAudioPCMBuffer` → `[Float]` ring → TinyASR session) and is discarded when dictation ends. On Windows it is a 100 ms `WaveInEvent` buffer → `[Float]` → TinyASR session, likewise discarded. The macOS app makes no outbound network connections at runtime.
+- **Cleanup** runs either in-process regex rules or Apple's on-device Foundation Models framework; no prompts leave the machine. On Windows the optional AI backend is hard-limited to loopback URLs (`localhost` / `127.0.0.1` / `::1`), so "local AI" is enforced in code.
+- **Settings** are stored in `UserDefaults` under `crab.settings.v1` on macOS, and in `%APPDATA%\Crab\settings.json` on Windows. **History** is plain JSON in `~/Library/Application Support/Crab/` (macOS) or `%APPDATA%\Crab\` (Windows), only when enabled; clear it from Settings or the History window.
+- **Clipboard**: paste mode briefly writes the transcript to the clipboard and restores your previous contents afterwards (on Windows the full clipboard object is restored).
 
 ## Known limitations and roadmap
 
 - **Name** "Crab" is a placeholder.
-- **macOS only** today. The C API is portable; Linux (XTST/uinput) and Windows (SendInput) front-ends would reuse everything in `CrabCore` except AppKit bits.
+- **macOS first, Windows in early preview.** The native Windows front-end lives in [`windows/`](windows/README.md) and shares the speech engine and cleanup rules; its tray/overlay/microphone/paste path still needs a live pass on Windows hardware, and Fn cannot be used as a hotkey there (Right Ctrl is the default). Linux is not started.
 - **Language must be picked manually** in Settings. The `tinylid` language-ID model ships with the library and is downloaded, but not wired yet; auto-detect and per-utterance switching are the next step.
 - **One model pack at a time** (en/es/it/pt). TinyASR publishes ~20 packs (fr/de, zh, ar, hi/mr/ur, ru/uk, …); a pack manager in Settings is planned.
 - **Apple Intelligence requires macOS 26** with the feature enabled; on older systems or unsupported Macs Crab uses the rule cleaner.
@@ -170,4 +177,5 @@ THIRD_PARTY_NOTICES.md      upstream credits and licenses
 ## Credits and license
 
 - Speech recognition: [TinyASR](https://github.com/dkaraush/tinyasr) by Telegram / dkaraush, Apache-2.0. Models: `en-es-it-pt.tzf`, `silero_vad.onnx` (Silero VAD, MIT), `tinypar.tpar`, `tinylid.bin`.
+- Windows audio capture: [NAudio](https://github.com/naudio/NAudio), MIT.
 - Crab is Apache-2.0 (see `LICENSE`). "Wispr Flow" is a trademark of its owner; Crab is not affiliated with or endorsed by them. See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

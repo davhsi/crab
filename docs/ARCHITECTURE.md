@@ -99,3 +99,61 @@ The Foundation Models prompt is deliberately constrained to a mechanical edit: r
 - No cloud sync, accounts, crash reporting, auto-update, or analytics.
 - No audio recording to disk.
 - No sandbox/App Store packaging (sandbox would complicate global event taps and pasteboard access).
+
+---
+
+# Windows edition (early preview)
+
+The Windows app lives in `windows/` and reuses the speech engine, the dialog rules and the guardrails; only the
+platform glue is new. `Crab.Core` and `Crab.Cli` target plain `net8.0` and are also exercised on macOS against
+the same native TinyASR library during development.
+
+```
+ windows/Crab.App (WinForms, net8.0-windows)
+   Right Ctrl/Alt/Shift → KeyboardHook (WH_KEYBOARD_LL, dedicated message-loop thread, key swallowed)
+      → HotkeyGestureRecognizer (Crab.Core, identical timing: 0.32 s tap, 0.65 s double-tap, hands-free, 5 min cap)
+      → MicrophoneCapture (NAudio WaveInEvent, 16 kHz mono 16-bit → float, 100 ms buffers)
+      → AsrEngine (single worker thread, FIFO BlockingCollection, session token guards stale audio)
+            → TinyAsrModel / TinyAsrSession (P/Invoke → tinyasr.dll, Rust cdylib)
+      → CleanupService (Crab.Core)
+            RuleCleaner → looksLikeRequest gate → [optional loopback LLM + isFaithfulEdit check] → fallback to rules
+      → TextInserter (WinForms Clipboard snapshot → Ctrl+V via SendInput → restore; or Unicode typing)
+      → OverlayForm (borderless topmost, WS_EX_NOACTIVATE | WS_EX_TRANSPARENT | WS_EX_TOOLWINDOW, never focuses)
+      → HistoryStore (%APPDATA%\Crab\history.json, last 300)
+```
+
+| File | Responsibility |
+|---|---|
+| `Crab.Core/CrabSettings.cs` | Settings model (`HotkeyChoice`, `CleanupMode`, `InsertMethod`, local-AI fields, vocabulary, `=>` corrections), JSON persistence in `%APPDATA%\Crab\settings.json`. |
+| `Crab.Core/TinyAsr.cs` | P/Invoke surface of `tinyasr.h` with a cross-platform `NativeLibrary` resolver; RAII model/session wrappers; `TranscriptBuilder` port; `FileTranscriber`. |
+| `Crab.Core/TextCleaner.cs` | Line-for-line port of the Swift `RuleCleaner`: fillers, stutters, casing, punctuation spacing, vocabulary/replacements, `LooksLikeRequest` regex, `IsFaithfulEdit` content-word overlap check, `SanitizeModelOutput`. |
+| `Crab.Core/CleanupService.cs`, `LocalAiCleaner.cs` | `Clean` pipeline with the same guard order as macOS. AI is opt-in on Windows and restricted to loopback endpoints; talks OpenAI-compatible `/chat/completions` with the macOS system prompt and temperature (0.1 polish, 0.25 other styles). |
+| `Crab.Core/HotkeyGesture.cs` | Pure gesture state machine, mirror of `HotkeyGesture.swift`; `Crab.Cli --gesture-selftest` runs the same seven scenarios. |
+| `Crab.Core/AudioWav.cs` | WAV reader for the CLI: PCM 8/16/24/32/f32, any rate/channels → 16 kHz mono float. |
+| `Crab.App/KeyboardHook.cs` | `WH_KEYBOARD_LL` hook on its own thread; matches right Ctrl/Alt/Shift (including extended-key flags), ignores injected events and auto-repeat, swallows the hotkey, forwards raw `DateTime` timestamps. |
+| `Crab.App/MicrophoneCapture.cs` | NAudio `WaveInEvent` at 16 kHz mono 16-bit; emits float samples + RMS level. |
+| `Crab.App/AsrEngine.cs` | Owns model + single live session on one worker thread. Every operation is queued in order; audio pushes carry the UI session id so a late buffer can never enter the next session. |
+| `Crab.App/TextInserter.cs` | Clipboard snapshot (all formats) → set text → `SendInput` Ctrl+V → 350 ms → restore; or batch Unicode `SendInput`; falls back to clipboard-only. |
+| `Crab.App/OverlayForm.cs` | Custom-painted dark pill with pulsing status dot, timer, hotkey label, 24-bar waveform and 2-line live preview/result; positioned bottom-center on the screen with the mouse; auto-hides 1.7 s after a result. |
+| `Crab.App/MainForm.cs` | Compact settings window (Dictation, Cleanup, Your words, Insertion & startup, Save, diagnostics/log buttons); closing hides to tray. |
+| `Crab.App/TrayAppContext.cs` | Controller: `NotifyIcon` + menu, gesture routing, session ids, five-minute cap, cleanup → insertion → history, diagnostics bundle, launch-at-login registry entry, shutdown. |
+| `Crab.Cli` | `--version`, `--transcribe` (file pass, or `--stream` to exercise the app's streaming API), `--clean-text`, `--gesture-selftest`. |
+
+## Windows threading model
+
+- UI thread (STA): WinForms, gesture recognizer, session state machine, clipboard insertion, cleanup `await` continuations.
+- Hook thread: `WH_KEYBOARD_LL` + `GetMessage` loop; only timestamps + posts work to the UI dispatcher.
+- Audio thread-pool callback: converts a 100 ms buffer to floats, computes RMS, enqueues a push on the ASR worker, posts the level.
+- ASR worker: sole thread that touches TinyASR model/session; FIFO queue (preload → begin → pushes → finish/cancel).
+- Cleanup: rules in-process on the UI continuation; optional local-AI HTTP call with a 12 s timeout to a loopback URL.
+
+## Windows trust and distribution
+
+- No Accessibility permission is required. The global hook runs at normal user privilege; Windows UIPI prevents
+  injecting into elevated (Administrator) windows unless Crab is elevated too.
+- Microphone access is controlled by Windows Settings → Privacy & security → Microphone (desktop apps).
+- `windows/scripts/publish.ps1` builds a self-contained single-file `Crab.exe` and bundles `tinyasr.dll`,
+  `models/`, license files and this README's Windows guide into `dist/Crab-<version>-<rid>.zip`; the Inno Setup
+  script wraps the same folder in a per-user installer. Builds are currently unsigned.
+- `.github/workflows/windows.yml` runs native build → model fetch → CLI checks (including live transcription of a
+  synthesized WAV) → publish/zip → best-effort installer on `windows-latest`, and uploads the artifacts.

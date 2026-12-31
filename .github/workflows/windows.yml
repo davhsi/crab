@@ -1,0 +1,68 @@
+name: Windows
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "windows/**"
+      - ".github/workflows/windows.yml"
+  pull_request:
+    paths:
+      - "windows/**"
+      - ".github/workflows/windows.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  windows-x64:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: pwsh
+
+    steps:
+      - name: Check out
+        uses: actions/checkout@v4
+
+      - name: Set up .NET 8
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "8.0.x"
+
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-msvc
+
+      - name: Build TinyASR native library
+        run: ./windows/scripts/build-native.ps1 -Rid win-x64
+
+      - name: Fetch speech models
+        run: ./windows/scripts/fetch-models.ps1
+
+      - name: Build CLI
+        run: dotnet build windows/Crab.Cli/Crab.Cli.csproj -c Release
+
+      - name: Test CLI, cleanup guards and live transcription
+        run: ./windows/scripts/test.ps1
+
+      - name: Publish and package the app
+        run: ./windows/scripts/publish.ps1 -Rid win-x64 -SkipNative
+
+      - name: Build installer (best effort)
+        continue-on-error: true
+        run: |
+          choco install innosetup -y --no-progress
+          & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" windows\installer\crab.iss
+
+      - name: Upload Windows build
+        uses: actions/upload-artifact@v4
+        with:
+          name: Crab-windows-x64
+          if-no-files-found: error
+          path: |
+            dist/Crab-*-win-x64.zip
+            dist/Crab-*-win-x64.zip.sha256
+            dist/Crab-*-win-x64-Setup.exe
