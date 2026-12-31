@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>CFBundleName</key>
+    <string>Crab</string>
+    <key>CFBundleDisplayName</key>
+    <string>Crab</string>
+    <key>CFBundleIdentifier</key>
+    <string>app.crab.dictation</string>
+    <key>CFBundleVersion</key>
+    <string>0.1.0</string>
+    <key>CFBundleShortVersionString</key>
+    <string>0.1.0</string>
+    <key>CFBundleExecutable</key>
+    <string>Crab</string>
+    <key>CFBundlePackageType</key>
+    <string>APPL</string>
+    <key>CFBundleIconFile</key>
+    <string>AppIcon</string>
+    <key>LSMinimumSystemVersion</key>
+    <string>14.0</string>
+    <key>LSUIElement</key>
+    <false/>
+    <key>NSHighResolutionCapable</key>
+    <true/>
+    <key>NSMicrophoneUsageDescription</key>
+    <string>Crab transcribes your voice on-device. Audio is processed in memory, never saved, and never leaves this Mac.</string>
+    <key>NSHumanReadableCopyright</key>
+    <string>Open source under the Apache License 2.0. Powered by TinyASR (Apache-2.0).</string>
+</dict>
+</plist>

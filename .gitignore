@@ -1,0 +1,19 @@
+.DS_Store
+# Build outputs
+.build/
+dist/
+macos/Libraries/
+macos/Sources/CTinyASR/include/
+tools/smoke/smoke
+# Downloaded models (fetched by scripts/fetch-models.sh)
+models/*.gz
+models/*.tzf
+models/*.onnx
+models/*.tpar
+models/*.bin
+# Third-party source fetched by scripts/bundle.sh
+vendor/tinyasr/
+# Local, unrelated working files
+red-pen/
+red-pen-skill.zip
+*.xcuserstate
